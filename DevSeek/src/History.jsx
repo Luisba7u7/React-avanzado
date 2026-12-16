@@ -1,20 +1,23 @@
-import React, { useEffect, useState } from "react";
 import { NewChatIcon } from "./assets/new-chat-icon.jsx";
 import { useGlobal } from "./context/global-context.jsx";
 
 export default function History() {
-  const [messages, setMessages] = useState([]);
   const hook = useGlobal();
 
-  useEffect(() => {
-    const event = { type: "@load_messages" };
-    setMessages(hook.dispatch(event));
-    // eslint-disable-next-line
-  }, []);
-
   const saveHistory = () => {
-    const event = { type: "@save_history" };
-    hook.dispatch(event);
+    const currentChat = hook.state.currentChat;
+    if (!currentChat.length) return;
+
+    const history = [
+      ...hook.state.messages,
+      {
+        title: currentChat[0].text,
+        content: currentChat,
+      },
+    ];
+
+    localStorage.setItem("history", JSON.stringify(history));
+    hook.dispatch({ type: "@save_history", payload: history });
     setTimeout(() => {
       window.location.reload();
     }, 1000);

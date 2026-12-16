@@ -1,15 +1,13 @@
 import { useState } from 'react';
 
 function useOllamaHook() {
-  const [response, setResponse] = useState('');
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
 
   // NOTA: se podria manejar primero con el stream en false para obtener la respuesta completa y manejo mas rapido y sencillo para explicarle al alumno, ya despues se puede explicar el streaming y como se maneja, pero para que no se complique tanto al principio, se puede manejar con el stream en false y luego explicar el streaming como una mejora de la experiencia de usuario.
-  const handleSubmit = async (_prompt) => {
+  const handleSubmit = async (_prompt, onChunk) => {
     console.log('handleSubmit called with prompt:', _prompt);
     setLoading(true);
-    setResponse('');
     setError(null);
 
     try {
@@ -50,10 +48,10 @@ function useOllamaHook() {
             const parsed = JSON.parse(line);
             if (parsed.done) {
               console.log('🟢 FIN DE GENERACIÓN');
-              return; // o podrías hacer setLoading(false) aquí y seguir leyendo hasta done
+              continue;
             }
             if (parsed.response) {
-              setResponse((prev) => prev + parsed.response);
+              onChunk?.(parsed.response);
             }
           } catch (err) {
             console.warn('❗ Error parseando línea JSON', err, line);
@@ -68,7 +66,7 @@ function useOllamaHook() {
     }
   };
 
-  return { handleSubmit, response, error, loading };
+  return { handleSubmit, error, loading };
 }
 
 export default useOllamaHook;

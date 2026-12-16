@@ -10,12 +10,13 @@ import useOllamaHook from "./api/useOllamaHook";
 const messageSchema = z.object({
   text: z
     .string()
+    .trim()
     .min(3, "El mensaje debe tener al menos 3 caracteres")
     .max(200, "El mensaje es demasiado largo"),
 });
 
 export default function App() {
-  const hook = useGlobal();
+  const { dispatch } = useGlobal();
   const ollamaHook = useOllamaHook();
   const [messages, setMessages] = useState([]);
   const messagesEndRef = useRef(null);
@@ -27,6 +28,7 @@ export default function App() {
     formState: { errors },
   } = useForm({
     resolver: zodResolver(messageSchema),
+    defaultValues: { text: "" },
   });
 
   const onSubmit = (data) => {
@@ -37,45 +39,39 @@ export default function App() {
     ]);
     reset();
 
-    ollamaHook.handleSubmit(data.text);
+    ollamaHook.handleSubmit(data.text, (chunk) => {
+      setMessages((prev) => {
+        const updatedMessages = [...prev];
+        let lastBotIndex = updatedMessages.length - 1;
+        while (
+          lastBotIndex >= 0 &&
+          updatedMessages[lastBotIndex].sender !== "bot"
+        ) {
+          lastBotIndex -= 1;
+        }
+
+        if (lastBotIndex !== -1) {
+          updatedMessages[lastBotIndex] = {
+            ...updatedMessages[lastBotIndex],
+            text: updatedMessages[lastBotIndex].text + chunk,
+          };
+        }
+
+        return updatedMessages;
+      });
+    });
   };
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, ollamaHook.response, ollamaHook.loading]);
-
-  // Al recibir chunks de streaming: actualiza SOLO el último mensaje del bot
-  useEffect(() => {
-    if (!ollamaHook.response) return;
-
-    setMessages((prevMessages) => {
-      const updatedMessages = [...prevMessages];
-      // Encuentra el último mensaje del bot (de atrás hacia adelante)
-      const lastBotIndex = [...updatedMessages]
-        .reverse()
-        .findIndex((msg) => msg.sender === "bot");
-
-      if (lastBotIndex !== -1) {
-        const realIndex = updatedMessages.length - 1 - lastBotIndex;
-        updatedMessages[realIndex] = {
-          ...updatedMessages[realIndex],
-          text: ollamaHook.response,
-        };
-      } else {
-        // fallback: si no había, lo agrega
-        updatedMessages.push({ text: ollamaHook.response, sender: "bot" });
-      }
-
-      return updatedMessages;
-    });
-  }, [ollamaHook.response]);
+  }, [messages, ollamaHook.loading]);
 
   // Dispara eventos al contexto global cuando cambia el historial
   useEffect(() => {
     if (!messages.length) return;
     const event = { type: "@current_chat", payload: messages };
-    hook.dispatch(event);
-  }, [messages]);
+    dispatch(event);
+  }, [messages, dispatch]);
 
   return (
     <main className="chat">
